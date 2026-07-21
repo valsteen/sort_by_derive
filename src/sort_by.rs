@@ -18,7 +18,7 @@ pub fn impl_sort_by_derive(input: DeriveInput) -> TokenStream {
     for attr in input
         .attrs
         .into_iter()
-        .filter(|i| i.path().get_ident().map(|i| i == "sort_by") == Some(true))
+        .filter(|i| i.path().get_ident().is_some_and(|i| i == "sort_by"))
     {
         match parse_outer(attr) {
             Ok(mut vec) => sortables.append(&mut vec),
@@ -45,7 +45,7 @@ pub fn impl_sort_by_derive(input: DeriveInput) -> TokenStream {
         _ => {
             return Error::new(input_span, r"SortBy: expected an enum or a struct").into_compile_error();
         }
-    };
+    }
 
     let mut iter_sort_expressions = sortables.iter();
     let ord_statement = if let Some(field) = iter_sort_expressions.next() {
