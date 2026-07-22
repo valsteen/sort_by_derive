@@ -54,7 +54,7 @@ struct Accessor {
     ty: Type,
     applies_to: AppliesTo,
     span: Span,
-    accessor_type: AccessorType,
+    kind: AccessorType,
 }
 
 fn parse_attr(attr: &Attribute) -> Result<Accessor, Error> {
@@ -114,7 +114,7 @@ fn parse_attr(attr: &Attribute) -> Result<Accessor, Error> {
         None => (syn::parse2::<Type>(typ)?, None),
     };
 
-    let accessor_type = match (&typ, is_call) {
+    let kind = match (&typ, is_call) {
         (
             Type::Reference(TypeReference {
                 mutability: Some(_), ..
@@ -135,10 +135,10 @@ fn parse_attr(attr: &Attribute) -> Result<Accessor, Error> {
                 ty: typ,
                 applies_to: AppliesTo::All,
                 span: attr.span(),
-                accessor_type,
+                kind,
             });
         }
-    };
+    }
 
     let tokens = tokens.collect::<TokenStream>();
     let applies_to = match syn::parse2::<Expr>(tokens.clone())? {
@@ -198,7 +198,7 @@ fn parse_attr(attr: &Attribute) -> Result<Accessor, Error> {
         ty: typ,
         applies_to,
         span: attr.span(),
-        accessor_type,
+        kind,
     })
 }
 
@@ -264,10 +264,7 @@ fn make_match_arms(variant: &Variant, accessor: &Accessor, access_type: TypeModi
             Err(err)
         }
         (true, _, Fields::Unnamed(..)) => {
-            let mut span = span;
-            if let Some(f) = variant.fields.iter().next() {
-                span = f.span();
-            }
+            let span = variant.fields.iter().next().map_or(span, Spanned::span);
             let mut accessor_name = accessor_name.clone();
             accessor_name.set_span(span);
 
@@ -299,17 +296,11 @@ fn make_match_arms(variant: &Variant, accessor: &Accessor, access_type: TypeModi
         }
         (_, false, Fields::Unit) => Ok(quote_spanned!(span => Self::#variant_ident => std::option::Option::None)),
         (_, false, Fields::Named(..)) => {
-            let mut span = span;
-            if let Some(f) = variant.fields.iter().next() {
-                span = f.span();
-            }
+            let span = variant.fields.iter().next().map_or(span, Spanned::span);
             Ok(quote_spanned!(span => Self::#variant_ident{..} => std::option::Option::None))
         }
         (_, false, Fields::Unnamed(..)) => {
-            let mut span = span;
-            if let Some(f) = variant.fields.iter().next() {
-                span = f.span();
-            }
+            let span = variant.fields.iter().next().map_or(span, Spanned::span);
             Ok(quote_spanned!(span => Self::#variant_ident(..) => std::option::Option::None))
         }
     }
@@ -389,7 +380,7 @@ pub fn impl_enum_accessor(input: DeriveInput) -> TokenStream {
     for attr in input
         .attrs
         .into_iter()
-        .filter(|i| i.path().get_ident().map(|i| i == "accessor") == Some(true))
+        .filter(|i| i.path().get_ident().is_some_and(|i| i == "accessor"))
     {
         match parse_attr(&attr) {
             Ok(accessor) => {
@@ -400,7 +391,7 @@ pub fn impl_enum_accessor(input: DeriveInput) -> TokenStream {
                 accessors.push(accessor);
             }
             Err(e) => return e.into_compile_error(),
-        };
+        }
     }
 
     if accessors.is_empty() {
@@ -419,7 +410,7 @@ pub fn impl_enum_accessor(input: DeriveInput) -> TokenStream {
         let span = accessor.alias.span();
         let method_name = &accessor.alias;
 
-        let variations = match accessor.accessor_type {
+        let variations = match accessor.kind {
             AccessorType::Call => Either::Left([(SignatureType::ReadOnly, TypeModifier::Unmodified)]),
             AccessorType::CallMut => Either::Left([(SignatureType::CallMut, TypeModifier::Unmodified)]),
             AccessorType::Field => Either::Right([

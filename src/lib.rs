@@ -188,6 +188,7 @@ pub fn sort_by_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 }
 
 /// This derive macro is similar to [enum_dispatch](https://crates.io/crates/enum_dispatch).
+///
 /// `enum_dispatch` requires structs to implement a common trait, which can be useful if a common set of functions applies to all variants.
 /// `EnumAccessor` takes the opposite approach: common fields and methods are declared at enum level, and you can have variants that don't have a given field or method.
 /// This may be more practical if there is a large amount of variants and your only concern is accessing fields, because individual structs just hold data.
